@@ -1,0 +1,153 @@
+# Nubila Marco weather station, Home Assistant package
+# https://github.com/sulczgabor/nubila-marco-home-assistant
+#
+# Install:
+#   1. copy this file to /config/packages/nubila_marco.yaml
+#   2. replace YOUR_DEVICE_ID below (scripts/nubila_probe.sh prints it)
+#   3. add to secrets.yaml the line printed by scripts/nubila_get_token.sh:
+#        nubila_bearer: "Bearer eyJ..."
+#   4. make sure configuration.yaml has
+#        homeassistant:
+#          packages: !include_dir_named packages
+#   5. restart Home Assistant (a reload does not create new entities)
+#
+# The token is a JWT that expires (about 90 days when tested). When it does,
+# run nubila_get_token.sh again, replace the secrets.yaml line, then reload
+# "REST entities and notify services" from Developer tools > YAML.
+
+rest:
+  - resource: "https://api.nubila.ai/api/v1/weather/device/YOUR_DEVICE_ID"
+    # The station reports roughly every 5 minutes. 10 minutes is plenty.
+    scan_interval: 600
+    timeout: 30
+    headers:
+      Authorization: !secret nubila_bearer
+      # Required. The API is behind Cloudflare, which returns 403 (error 1010)
+      # to non-browser user agents. Home Assistant's default UA is rejected.
+      User-Agent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36"
+      Accept: "application/json"
+    sensor:
+      # data[] is a list of recent readings, newest first.
+      - name: "Nubila Marco temperature"
+        unique_id: nubila_marco_temperature
+        value_template: "{{ value_json.data[0].temperature }}"
+        unit_of_measurement: "°C"
+        device_class: temperature
+        state_class: measurement
+
+      - name: "Nubila Marco humidity"
+        unique_id: nubila_marco_humidity
+        value_template: "{{ value_json.data[0].humidity }}"
+        unit_of_measurement: "%"
+        device_class: humidity
+        state_class: measurement
+
+      - name: "Nubila Marco pressure"
+        unique_id: nubila_marco_pressure
+        value_template: "{{ value_json.data[0].pressure }}"
+        unit_of_measurement: "hPa"
+        device_class: atmospheric_pressure
+        state_class: measurement
+
+      # m/s confirmed against the wind_scale (Beaufort) field the API sends
+      # alongside it. To display km/h or mph, change the unit on the entity
+      # in the HA UI; HA converts because of device_class: wind_speed.
+      - name: "Nubila Marco wind speed"
+        unique_id: nubila_marco_wind_speed
+        value_template: "{{ value_json.data[0].wind_speed }}"
+        unit_of_measurement: "m/s"
+        device_class: wind_speed
+        state_class: measurement
+
+      # UV index is dimensionless; HA has no device_class for it.
+      - name: "Nubila Marco UV index"
+        unique_id: nubila_marco_uv
+        value_template: "{{ value_json.data[0].uv }}"
+        state_class: measurement
+        icon: mdi:sun-wireless
+
+      # Not yet observed with a non-zero value (no rain during our test
+      # window), so deliberately no unit and no state_class: a wrong unit
+      # would make HA convert the value, and statistics started under one
+      # unit cannot be changed later without losing history. Add
+      #   unit_of_measurement: "mm"
+      #   device_class: precipitation
+      #   state_class: measurement
+      # once you have seen it report real rainfall in mm.
+      - name: "Nubila Marco rain"
+        unique_id: nubila_marco_rain
+        value_template: "{{ value_json.data[0].rain }}"
+        icon: mdi:weather-rainy
+
+      # Unix seconds of the newest reading. This is what the watchdog uses.
+      - name: "Nubila Marco last reading"
+        unique_id: nubila_marco_last_seen
+        value_template: "{{ value_json.data[0].timestamp | int | as_datetime | as_local }}"
+        device_class: timestamp
+
+      # Fields we do NOT expose because they were constant zero or empty
+      # over an 11 hour observation, in full sun and with changing wind:
+      # temperature_min, temperature_max, feels_like, wet_bulb, luminance,
+      # wind_direction, condition, condition_desc, condition_code,
+      # condition_icon. is_online was false while data was fresh, so it is
+      # not a usable connectivity signal either.
+
+template:
+  - binary_sensor:
+      # "Stale" catches every failure mode with one rule, because they all
+      # look the same: the newest timestamp stops moving. That covers the
+      # station going offline, the token expiring and a Cloudflare change.
+      # 3 hours = 36 missed 5-minute reports, well clear of normal gaps.
+      - name: "Nubila Marco stale"
+        unique_id: nubila_marco_stale
+        device_class: problem
+        state: >-
+          {% set d = states('sensor.nubila_marco_last_reading') | as_datetime %}
+          {{ d is none or (now() - d) > timedelta(hours=3) }}
+
+automation:
+  - id: nubila_marco_watchdog
+    alias: "Nubila Marco watchdog"
+    description: >-
+      Notifies when the Marco station has not delivered a new reading for
+      3 hours (plus a 10 minute debounce) and clears the notification when
+      data returns.
+    mode: single
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.nubila_marco_stale
+        to: "on"
+        for: "00:10:00"
+        id: stale
+      - trigger: state
+        entity_id: binary_sensor.nubila_marco_stale
+        to: "off"
+        id: recovered
+    actions:
+      - choose:
+          - conditions:
+              - condition: trigger
+                id: stale
+            sequence:
+              - action: persistent_notification.create
+                data:
+                  notification_id: nubila_marco_watchdog
+                  title: "Nubila Marco station is silent"
+                  message: >-
+                    Last reading: {{ states('sensor.nubila_marco_last_reading') }}.
+                    Check, in this order: has the Nubila token expired
+                    (renew with nubila_get_token.sh), is the station powered
+                    and on Wi-Fi, is the API returning 403 (Cloudflare).
+              # Optional push to your phone. Uncomment and set your service name
+              # (Settings > Devices > Mobile App shows it).
+              # - action: notify.mobile_app_YOUR_PHONE
+              #   data:
+              #     title: "Nubila Marco station is silent"
+              #     message: "No new reading since {{ states('sensor.nubila_marco_last_reading') }}"
+          - conditions:
+              - condition: trigger
+                id: recovered
+            sequence:
+              - action: persistent_notification.dismiss
+                data:
+                  notification_id: nubila_marco_watchdog

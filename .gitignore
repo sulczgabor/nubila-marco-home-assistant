@@ -1,0 +1,12 @@
+# Never commit credentials or tokens
+secrets.yaml
+*.token
+.nubila_*
+.env
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+*.swp
+.idea/
+.vscode/

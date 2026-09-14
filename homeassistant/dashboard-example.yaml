@@ -1,0 +1,30 @@
+# Minimal Lovelace cards for the Nubila Marco entities.
+# Paste into a dashboard in "Edit dashboard" > raw configuration editor,
+# or add the cards one by one through the UI.
+#
+# show_header_toggle: false is a habit worth keeping on every entities card:
+# the header toggle switches every toggleable entity on the card with one click.
+
+type: vertical-stack
+cards:
+  - type: entities
+    title: Nubila Marco
+    show_header_toggle: false
+    entities:
+      - entity: sensor.nubila_marco_temperature
+      - entity: sensor.nubila_marco_humidity
+      - entity: sensor.nubila_marco_pressure
+      - entity: sensor.nubila_marco_wind_speed
+      - entity: sensor.nubila_marco_uv_index
+      - entity: sensor.nubila_marco_rain
+      - entity: sensor.nubila_marco_last_reading
+      - entity: binary_sensor.nubila_marco_stale
+        name: Data stale
+
+  - type: history-graph
+    title: Last 24 hours
+    hours_to_show: 24
+    entities:
+      - entity: sensor.nubila_marco_temperature
+      - entity: sensor.nubila_marco_humidity
+      - entity: sensor.nubila_marco_pressure
