@@ -6,6 +6,18 @@ A **saját Nubila Marco állomásod** élő méréseit húzhatod be a Home Assis
 
 > Közösségi projekt egy Marco-tulajdonostól, nem a Nubila hivatalos anyaga. Az itt használt API-út az, amit a Nubila support 2026 szeptemberében a device-tulajdonosoknak javasolt; a publikus, kulcsos adat-API egy másik, fizetős termék.
 
+## Telepítés HACS-szal (ajánlott)
+
+Az integrációval nem kell kézzel tokent frissíteni: egyszer bejelentkezel a Home Assistant felületén, és a lejárat előtt magától újra belép.
+
+1. HACS → hárompontos menü → **Custom repositories**, add hozzá: `https://github.com/sulczgabor/nubila-marco-home-assistant`, típus: **Integration**.
+2. Keresd meg a HACS-ban a **Nubila Marco**-t, töltsd le, és indítsd újra a Home Assistantot.
+3. **Beállítások → Eszközök és szolgáltatások → Integráció hozzáadása → Nubila Marco**, és add meg a Nubila app-fiókod e-mail címét és jelszavát. Ha több állomásod van, válassz egyet; a többihez add hozzá újra az integrációt.
+
+Legalább Home Assistant 2025.2 kell. Az entitásnevek az appban megadott állomásnévből jönnek (pl. `sensor.nubila_mic_temperature`). Az értesítő automatizmust itt magadnak kell hozzáadni a `binary_sensor.<állomás>_stale` entitásra; példa az [angol leírásban](README.md#watchdog-notification-optional).
+
+Ha nem szeretnél custom componentet, az alábbi YAML-package megoldás továbbra is működik.
+
 ## Mit kapsz
 
 | Entitás | API-mező | Egység | Megjegyzés |

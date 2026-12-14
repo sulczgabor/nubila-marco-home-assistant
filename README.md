@@ -1,12 +1,65 @@
 # Nubila Marco weather station in Home Assistant
 
-Pull the live readings of **your own Nubila Marco weather station** into Home Assistant, using nothing but the account you already have in the Nubila app. No paid API plan, no custom component, no add-on: a plain `rest` sensor block, a token you refresh every ~3 months, and a small watchdog that tells you when the data stops flowing.
+[![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz/docs/faq/custom_repositories)
+[![Validate](https://github.com/sulczgabor/nubila-marco-home-assistant/actions/workflows/validate.yml/badge.svg)](https://github.com/sulczgabor/nubila-marco-home-assistant/actions/workflows/validate.yml)
+
+Pull the live readings of **your own Nubila Marco weather station** into Home Assistant, using nothing but the account you already have in the Nubila app. No paid API plan.
+
+There are two ways to set it up:
+
+* **Integration via HACS (recommended).** Sign in once in the Home Assistant UI. The integration renews its token by itself, so there is nothing to refresh every 3 months.
+* **Plain YAML package.** No custom component, just a `rest` sensor block and a token you paste into `secrets.yaml` and renew by hand. See [Alternative: YAML package](#alternative-yaml-package).
 
 [Magyar leírás itt](README.hu.md)
 
 > This is a community project by a Marco owner. It is not affiliated with Nubila. The API path used here is the one Nubila support pointed us to for device owners (September 2026); the public, key-based data API is a different, paid product.
 
+## Install with HACS
+
+[![Open your Home Assistant instance and open this repository inside HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=sulczgabor&repository=nubila-marco-home-assistant&category=integration)
+
+1. In Home Assistant open **HACS**, the three-dot menu → **Custom repositories**, add `https://github.com/sulczgabor/nubila-marco-home-assistant` with type **Integration**. (Or click the button above.)
+2. Search HACS for **Nubila Marco**, download it, and restart Home Assistant.
+3. **Settings → Devices & services → Add integration → Nubila Marco.** Enter the e-mail and password of your Nubila app account. If the account has more than one station, pick one; add the integration again for each of the others.
+
+That's it. You get one device per station with the entities below.
+
+Requires Home Assistant 2025.2 or newer.
+
+### How the integration differs from the YAML package
+
+* **No token to renew.** Your e-mail and password are stored in Home Assistant (like any other cloud integration) and the integration logs in again a day before the token expires, or immediately if Nubila rejects it. If the password stops working (for example you changed it in the app), Home Assistant shows a "Re-authenticate" prompt.
+* **No device ID hunting.** The setup lists your stations.
+* **Entity IDs follow the station name** you set in the app, e.g. `sensor.nubila_mic_temperature`. You can rename them in the UI.
+* **No built-in automation.** The stale sensor is included; add the notification yourself if you want one (example below).
+* Diagnostics can be downloaded from the device page, with credentials, IDs and location removed.
+
+### Watchdog notification (optional)
+
+```yaml
+automation:
+  - alias: "Nubila Marco watchdog"
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.nubila_mic_stale   # use your entity ID
+        to: "on"
+        for: "00:10:00"
+    actions:
+      - action: persistent_notification.create
+        data:
+          notification_id: nubila_marco_watchdog
+          title: "Nubila Marco station is silent"
+          message: "No new reading for 3 hours. Is the station powered and on Wi-Fi?"
+```
+
+### Moving from the YAML package
+
+Remove `nubila_marco.yaml` from `/config/packages/` and the `nubila_bearer` line from `secrets.yaml`, restart, then add the integration. The new entities have different IDs, so long-term statistics start fresh; if you want to keep the history, rename the new entities to the old IDs (`sensor.nubila_marco_temperature` and so on) after deleting the old ones.
+
 ## What you get
+
+Entity IDs below are the ones the YAML package creates. With the integration they start with your station's name instead of `nubila_marco`.
+
 
 | Entity | Source field | Unit | Notes |
 |---|---|---|---|
@@ -19,13 +72,13 @@ Pull the live readings of **your own Nubila Marco weather station** into Home As
 | `sensor.nubila_marco_last_reading` | `timestamp` | timestamp | when the station last reported |
 | `binary_sensor.nubila_marco_stale` | derived | problem | on if no new reading for 3 hours |
 
-Plus an automation that raises a notification when the station goes silent and clears it when data returns.
+The YAML package also includes an automation that raises a notification when the station goes silent and clears it when data returns.
 
-The station reports about every 5 minutes; the config polls every 10. Polling faster does not give you fresher data.
+The station reports about every 5 minutes; both setups poll every 10. Polling faster does not give you fresher data.
 
-## Quick start
+## Alternative: YAML package
 
-You need: a Marco that is online, the e-mail and password of your Nubila **app** account, and write access to your Home Assistant `configuration.yaml` and `secrets.yaml` (File editor add-on, Samba, SSH, whatever you use).
+Use this if you'd rather not install a custom component. You need: a Marco that is online, the e-mail and password of your Nubila **app** account, and write access to your Home Assistant `configuration.yaml` and `secrets.yaml` (File editor add-on, Samba, SSH, whatever you use).
 
 ### 1. Find your device ID and check the API
 
@@ -116,6 +169,9 @@ Not part of the Home Assistant setup, but it is the other thing every owner asks
 ## Files
 
 ```
+custom_components/nubila_marco/   the Home Assistant integration installed by HACS
+hacs.json                         HACS metadata
+tests/                            parser tests (run in CI with hassfest and HACS validation)
 scripts/nubila_probe.sh            login, list devices, show latest reading (nothing secret is printed)
 scripts/nubila_get_token.sh        print the secrets.yaml line with a fresh token
 homeassistant/packages/nubila_marco.yaml   sensors + staleness watchdog, drop into /config/packages
