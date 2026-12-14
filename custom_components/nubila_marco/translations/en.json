@@ -1,0 +1,51 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Sign in to Nubila",
+        "description": "Use the e-mail and password of your Nubila app account. They are stored in Home Assistant so the integration can renew its access token by itself.",
+        "data": {
+          "email": "E-mail",
+          "password": "Password"
+        }
+      },
+      "device": {
+        "title": "Choose a station",
+        "description": "Your account has more than one station. Add one now; run the setup again for each of the others.",
+        "data": {
+          "device_id": "Station"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Sign in to Nubila again",
+        "description": "Nubila no longer accepts the stored login for {name}. This usually means the password was changed in the app.",
+        "data": {
+          "email": "E-mail",
+          "password": "Password"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Nubila rejected the e-mail or password.",
+      "cannot_connect": "Could not reach the Nubila API. Try again in a few minutes.",
+      "blocked": "Cloudflare in front of the Nubila API blocked the request. Please open an issue on the project.",
+      "device_missing": "This account no longer lists the station that was set up.",
+      "unknown": "Unexpected error. See the Home Assistant log for details."
+    },
+    "abort": {
+      "already_configured": "Every station on this account is already set up.",
+      "no_devices": "This Nubila account has no stations.",
+      "reauth_successful": "Signed in again."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "uv_index": { "name": "UV index" },
+      "rain": { "name": "Rain" },
+      "last_reading": { "name": "Last reading" }
+    },
+    "binary_sensor": {
+      "stale": { "name": "Stale" }
+    }
+  }
+}
